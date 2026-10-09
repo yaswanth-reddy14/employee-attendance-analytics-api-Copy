@@ -1,0 +1,36 @@
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.audit-runtime/
+.venv-*/
+*.log
+desktop.ini
+
+# Local secrets and keys
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+credentials*.json
+# Generated reports, temporary files, and database artifacts
+.coverage.*
+coverage.xml
+coverage.json
+*.tmp
+*.temp
+*.bak
+*.dump
+*.bson
+*.archive
+/dump/
+/data/db/
+# Prohibited submission container file
+Dockerfile
+Dockerfile.*
