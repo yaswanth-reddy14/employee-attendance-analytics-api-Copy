@@ -6,12 +6,13 @@ from contextlib import asynccontextmanager
 from datetime import date as Date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+from secrets import compare_digest
 from typing import Annotated, Literal
 
 import yaml
 from bson import Decimal128, ObjectId, Timestamp, json_util
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 from pymongo import MongoClient, ReturnDocument
@@ -69,12 +70,31 @@ def create_indexes():
 
 @asynccontextmanager
 async def lifespan(_app):
+    if os.getenv("RENDER") == "true":
+        for name in ("MONGO_URI", "MONGO_DB", "ATTENDANCE_API_KEY"):
+            if not os.getenv(name):
+                raise RuntimeError(f"Set {name} in the Render service environment.")
     # Fail startup on invalid/duplicate seeded data rather than run without guarantees.
     create_indexes()
     yield
 
 
 app = FastAPI(title="Employee Attendance & Analytics API", version="2.0.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def authenticate_when_configured(request: Request, call_next):
+    key = os.getenv("ATTENDANCE_API_KEY")
+    public_paths = {"/health", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+    if key and request.url.path not in public_paths:
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not compare_digest(token.encode(), key.encode()):
+            return JSONResponse(
+                {"detail": "A valid API key is required."},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return await call_next(request)
 
 
 def contract_openapi():
