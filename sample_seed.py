@@ -1,26 +1,31 @@
-"""Loads the nine sample documents from sample_data/ (see DATA_MODEL.md) into your database.
-Usage:  python sample_seed.py            (reads MONGO_URI / MONGO_DB from the environment or .env)
+"""Insert missing examples from sample_data without replacing stored records."""
 
-Equivalent with the MongoDB tools:
-  mongoimport --uri "$MONGO_URI" --db "$MONGO_DB" -c employees       --jsonArray --drop --file sample_data/employees.json
-  mongoimport --uri "$MONGO_URI" --db "$MONGO_DB" -c attendance_logs --jsonArray --drop --file sample_data/attendance_logs.json
-
-The samples show document SHAPES only. The grader uses a much larger hidden dataset with cases they do not show.
-Passing on this sample does not mean your analytics are correct - re-read the business rules."""
 import os
-import pathlib
+from pathlib import Path
 
 from bson import json_util
 from dotenv import load_dotenv
-from pymongo import MongoClient
+from pymongo import MongoClient, UpdateOne
 
-load_dotenv()
-here = pathlib.Path(__file__).parent / "sample_data"
-opts = json_util.JSONOptions(tz_aware=True)
-db = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"), tz_aware=True)[os.getenv("MONGO_DB", "attendance_db")]
+def seed_database(database):
+    sample_dir = Path(__file__).parent / "sample_data"
+    key_fields = {"employees": ("emp_code",), "attendance_logs": ("emp_code", "date")}
+    for name, keys in key_fields.items():
+        documents = json_util.loads(
+            (sample_dir / f"{name}.json").read_text(encoding="utf-8"),
+            json_options=json_util.JSONOptions(tz_aware=True),
+        )
+        operations = []
+        for document in documents:
+            document.pop("_id", None)
+            natural_key = {key: document[key] for key in keys}
+            operations.append(UpdateOne(natural_key, {"$setOnInsert": document}, upsert=True))
+        if operations:
+            result = database[name].bulk_write(operations)
+            print(f"Inserted {result.upserted_count} new documents into '{database.name}.{name}'.")
 
-for name in ("employees", "attendance_logs"):
-    docs = json_util.loads((here / f"{name}.json").read_text(), json_options=opts)
-    db[name].delete_many({})
-    db[name].insert_many(docs)
-    print(f"loaded {len(docs):>2} documents into '{db.name}.{name}'")
+
+if __name__ == "__main__":
+    load_dotenv()
+    with MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"), tz_aware=True) as client:
+        seed_database(client[os.getenv("MONGO_DB", "attendance_db")])

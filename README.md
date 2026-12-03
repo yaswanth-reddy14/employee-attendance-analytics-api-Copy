@@ -24,12 +24,30 @@ The current working copy has a local ignored `.venv`; a fresh clone must create 
 
 The specified `uvicorn app.main:app --port 8000` also works when Python's Scripts directory
 is on PATH. On POSIX shells, use `export MONGO_URI=...` and `export MONGO_DB=...`.
-Real environment variables take precedence; no `.env` is supplied or required.
+Real environment variables take precedence. Copy `.env.example` to `.env` to use
+file-based configuration.
 Indexes are created automatically. MongoDB must be available and seeded natural keys must
 be unique at startup; health pings MongoDB and returns 503 on an outage after startup.
 
-Use `.\.venv\Scripts\python.exe sample_seed.py` only against a disposable database: the supplied script deletes
-all employees and attendance logs in the configured database before loading its samples.
+Use `.\.venv\Scripts\python.exe sample_seed.py` to insert the sample employees
+and attendance logs into a demo database. Re-running it preserves existing
+records keyed by employee code or employee code and attendance date.
+
+## Render deployment
+
+Use the included Blueprint or create a Python web service at the repository
+root. Install with `python -m pip install -r requirements.txt`. Start with
+`uvicorn app.main:app --host 0.0.0.0 --port "$PORT"` and probe `/health`.
+
+Set `MONGO_URI` to the connection URI for a reachable MongoDB service and
+`MONGO_DB` to the database name. Set `ATTENDANCE_API_KEY` to a strong secret in
+the Render environment. The Blueprint generates one for a new service. Clients
+send `Authorization: Bearer <key>` for employee, attendance, and analytics
+requests. The docs and health endpoint remain readable without a key.
+
+If readiness fails, check the URI, database connectivity, and index creation
+permissions in the service logs. The service contains no standalone frontend
+to deploy to Vercel.
 
 Contract: [openapi.yaml](openapi.yaml), published unchanged at `/openapi.json` and browsable
 at `/docs`. Storage: [DATA_MODEL.md](DATA_MODEL.md). Rule mapping: [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -59,12 +77,13 @@ omits it. Without reachable MongoDB, integration tests explicitly skip; unit tes
 Actual commands, outcomes, timings and remaining verification limits are in [VALIDATION.md](VALIDATION.md).
 The latest independent review and current readiness blockers are in [FINAL_AUDIT.md](FINAL_AUDIT.md).
 
-Known limits: actor names are unverified free text; there is no authentication, authorization,
-rate limiting, deletion, or employee editing in the contract. List totals and pages are separate
+Known limits: actor names are unverified free text. Hosted deployments use a
+shared API key for access control. The contract has no per-user roles, rate
+limiting, deletion, or employee editing. List totals and pages are separate
 reads and can differ during concurrent writes. Analytics similarly do not promise a multi-document
 snapshot. Atomic attendance writes preserve their embedded history; a connection failure after
 a successful server write can leave the client uncertain whether it succeeded, so reload before
 retrying. Embedded history grows with corrections. Python 3.11 specifically and MongoDB 6.0
 specifically have not been runtime-tested; testing those exact minimum versions is optional,
-not a submission blocker. Dependency ranges are unpinned, so future installs can resolve
-different versions. All specified endpoints are implemented.
+not a submission blocker. The direct dependencies are pinned to the tested
+versions. All specified endpoints are implemented.
